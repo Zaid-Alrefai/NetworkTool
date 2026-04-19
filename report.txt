@@ -1,0 +1,77 @@
+================================================================
+PROJECT PHASE 1 – WRITTEN REPORT
+Network Tool: Multithreading & Socket Programming
+Course: 605346 – Information & Network Security Programming
+================================================================
+
+1. OBJECTIVES
+--------------
+The goal of this phase was to design and implement a Python command-line
+network tool that combines multithreaded programming with TCP socket-based
+port scanning. The tool demonstrates:
+
+  - Concurrent execution using ThreadPoolExecutor
+  - Thread synchronization to prevent race conditions
+  - Socket communication to probe open/closed ports
+  - Structured, thread-safe file logging using the os and shutil modules
+
+The broader learning objective is to apply low-level networking and
+concurrency concepts that are foundational to network security programming.
+
+
+2. IMPLEMENTATION DETAILS
+--------------------------
+The tool is implemented in a single file (scanner.py) with four focused
+functions:
+
+  setup_log_file()
+    Creates a timestamped output file inside a scan_logs/ directory using
+    os.makedirs() and returns the file path. A header line is written at
+    creation time.
+
+  log_result(log_path, message)
+    Appends a single result line to the log file. All calls acquire
+    log_lock (a threading.Lock) before writing, ensuring mutual exclusion
+    across threads and preventing interleaved or corrupted log entries.
+
+  scan_port(target, port, timeout, log_path)
+    Creates a TCP socket (AF_INET, SOCK_STREAM), sets a configurable
+    timeout, and calls connect_ex() on the target host and port. A return
+    value of 0 means the port is open. The result and the thread name are
+    passed to log_result(). Socket errors are caught and logged without
+    crashing the thread.
+
+  main()
+    Parses command-line arguments (target, -p ports, -t threads, --timeout)
+    using argparse. Submits one scan_port task per port to a
+    ThreadPoolExecutor. After all futures complete, it writes a timing
+    summary and archives the log file with shutil.copy().
+
+Thread Safety:
+  The primary race condition risk is concurrent writes to the shared log
+  file. This is resolved by log_lock: each thread acquires the lock, writes
+  one line, and releases it. ThreadPoolExecutor also prevents unbounded
+  thread creation by capping the pool at the user-defined thread count,
+  avoiding resource exhaustion.
+
+
+3. BENCHMARKING RESULTS
+------------------------
+Tests were performed on localhost (127.0.0.1) scanning ports 1–1024.
+
+  Threads | Time (s) | Notes
+  --------|----------|---------------------------
+    10    |  52.06   | Sequential-like, slow
+    50    |  10.68   | Noticeable speedup
+   100    |   5.63   | Good balance (default)
+   200    |   3.10   | Fastest; higher CPU usage
+
+Key observation: scan time decreases significantly as thread count
+increases, confirming that I/O-bound tasks like socket connection attempts
+benefit greatly from concurrency. Beyond ~200 threads, gains diminish due
+to OS scheduling overhead.
+
+
+================================================================
+END OF REPORT
+================================================================
